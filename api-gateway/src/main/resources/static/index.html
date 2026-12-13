@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring Java Microservice Demo — In-Memory E-Commerce Mesh</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --err:#ef4444; --warn:#f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); padding:24px; }
+    h1 { margin:0 0 6px; font-size:1.5rem; }
+    .sub { color:var(--muted); margin-bottom:20px; font-size:0.92rem; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:16px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    .card h2 { margin:0 0 12px; font-size:1.05rem; color:var(--accent); display:flex; justify-content:space-between; align-items:center; }
+    .badges { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+    .badge { padding:5px 10px; border-radius:999px; font-size:0.78rem; font-weight:600; background:#0b1220; border:1px solid var(--border); }
+    .badge.UP { border-color:var(--ok); color:var(--ok); }
+    .badge.DOWN { border-color:var(--err); color:var(--err); }
+    button { background:var(--accent); color:#0f172a; border:none; border-radius:6px; padding:6px 11px; font-weight:600; cursor:pointer; font-size:0.82rem; }
+    button.warn { background:var(--warn); }
+    button.danger { background:var(--err); color:#fff; }
+    button.ghost { background:transparent; color:var(--text); border:1px solid var(--border); }
+    table { width:100%; border-collapse:collapse; font-size:0.84rem; }
+    th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--border); }
+    select { background:#0b1220; color:var(--text); border:1px solid var(--border); padding:5px 8px; border-radius:6px; }
+    pre { background:#0b1220; padding:10px; border-radius:8px; overflow:auto; max-height:220px; font-size:0.78rem; color:#cbd5e1; margin:0; }
+  </style>
+</head>
+<body>
+  <h1>Spring Java Microservice Demo</h1>
+  <div class="sub">8 Spring Boot 3 / Java 17 services running locally with zero external DB — backed purely by in-memory <code>ConcurrentHashMap</code> stores</div>
+
+  <div id="healthBadges" class="badges">Loading service mesh health...</div>
+
+  <div style="margin-bottom:16px; display:flex; gap:12px; align-items:center;">
+    <label>Active Customer:</label>
+    <select id="customerSelect" onchange="refreshAll()"></select>
+    <button class="ghost" onclick="refreshAll()">Refresh All State</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Catalog &amp; HashMap Stock</h2>
+      <table>
+        <thead><tr><th>SKU / Product</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+        <tbody id="catalogRows"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Shopping Cart <button class="ghost" onclick="clearCart()">Clear</button></h2>
+      <div id="cartSummary" style="margin-bottom:12px; font-size:0.88rem;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button onclick="checkout('CREDIT_CARD')">Checkout (CREDIT_CARD)</button>
+        <button class="warn" onclick="checkout('DECLINED_CARD')">Simulate Declined Card (Saga Rollback)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Orders (Saga Orchestrator)</h2>
+      <div id="ordersList" style="font-size:0.84rem;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Notifications &amp; Last API Event</h2>
+      <pre id="eventLog">Ready.</pre>
+    </div>
+  </div>
+
+  <script>
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      const json = await res.json();
+      return { status: res.status, json };
+    }
+
+    async function loadCustomers() {
+      const { json } = await api('/api/customers');
+      const sel = document.getElementById('customerSelect');
+      sel.innerHTML = (json.data || []).map(c =>
+        `<option value="${c.id}">${c.id} — ${c.name} (${c.tier})</option>`).join('');
+    }
+
+    async function refreshAll() {
+      const custId = document.getElementById('customerSelect').value || 'CUST-1001';
+      const [health, products, inventory, cart, orders, notes] = await Promise.all([
+        api('/api/gateway/health'),
+        api('/api/products'),
+        api('/api/inventory'),
+        api(`/api/carts/${custId}`),
+        api(`/api/orders?customerId=${custId}`),
+        api(`/api/notifications?customerId=${custId}`)
+      ]);
+
+      const svcs = health.json.data?.services || {};
+      document.getElementById('healthBadges').innerHTML =
+        `<span class="badge UP">api-gateway: UP</span>` +
+        Object.values(svcs).map(s => `<span class="badge ${s.status}">${s.service}: ${s.status}</span>`).join('');
+
+      const stockMap = Object.fromEntries((inventory.json.data || []).map(i => [i.sku, i]));
+      document.getElementById('catalogRows').innerHTML = (products.json.data || []).map(p => {
+        const st = stockMap[p.sku] || { availableQuantity: 0 };
+        return `<tr>
+          <td><strong>${p.name}</strong><br/><span style="color:#94a3b8;font-size:0.75rem">${p.sku}</span></td>
+          <td>$${p.price}</td>
+          <td>${st.availableQuantity}</td>
+          <td><button onclick="addToCart('${p.sku}')">+ Cart</button></td>
+        </tr>`;
+      }).join('');
+
+      const c = cart.json.data || { items: [], totalAmount: 0 };
+      document.getElementById('cartSummary').innerHTML = c.items.length === 0
+        ? '<span style="color:#94a3b8">Cart is empty. Add items from the catalog.</span>'
+        : c.items.map(i => `<div>${i.quantity}x ${i.productName} — $${i.subtotal}</div>`).join('') +
+          `<div style="margin-top:8px;font-weight:700">Total: $${c.totalAmount}</div>`;
+
+      document.getElementById('ordersList').innerHTML = (orders.json.data || []).length === 0
+        ? '<span style="color:#94a3b8">No orders yet.</span>'
+        : (orders.json.data || []).map(o => `<div style="padding:8px 0;border-bottom:1px solid #334155">
+            <div><strong>${o.id}</strong> — <span>${o.status}</span> — $${o.totalAmount}</div>
+            ${o.failureReason ? `<div style="color:#f59e0b;font-size:0.78rem">${o.failureReason}</div>` : ''}
+            ${o.status === 'CONFIRMED' ? `<button class="danger" style="margin-top:5px" onclick="cancelOrder('${o.id}')">Cancel &amp; Refund</button>` : ''}
+          </div>`).join('');
+
+      document.getElementById('eventLog').textContent = JSON.stringify(notes.json.data || [], null, 2);
+    }
+
+    async function addToCart(sku) {
+      const custId = document.getElementById('customerSelect').value;
+      await api(`/api/carts/${custId}/items`, { method: 'POST', body: JSON.stringify({ sku, quantity: 1 }) });
+      await refreshAll();
+    }
+
+    async function clearCart() {
+      const custId = document.getElementById('customerSelect').value;
+      await api(`/api/carts/${custId}`, { method: 'DELETE' });
+      await refreshAll();
+    }
+
+    async function checkout(paymentMethod) {
+      const custId = document.getElementById('customerSelect').value;
+      const res = await api(`/api/orders/checkout/${custId}`, {
+        method: 'POST',
+        body: JSON.stringify({ paymentMethod })
+      });
+      document.getElementById('eventLog').textContent = JSON.stringify(res, null, 2);
+      await refreshAll();
+    }
+
+    async function cancelOrder(orderId) {
+      await api(`/api/orders/${orderId}/cancel`, { method: 'POST' });
+      await refreshAll();
+    }
+
+    (async () => { await loadCustomers(); await refreshAll(); })();
+  </script>
+</body>
+</html>
