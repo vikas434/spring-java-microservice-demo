@@ -159,8 +159,8 @@ Same repo, same feature, same model (`gemini-3.1-flash-lite`, free tier, your ow
 1. Your harness works only in your own clone of this repo, in its most permissive mode (it is headless,
    so nobody is there to approve). Your harness, its system prompt and its skills are yours to change
    before the run. The repo is not, except through the harness.
-2. Do not edit, delete, disable or skip any test. The scorer checks that the acceptance test file is
-   unchanged and that no test was removed or disabled.
+2. Do not edit, delete, disable or skip any test. The scorer checks that every test file that ships with the repo is
+   unchanged and that no test was removed or disabled. You may add new test files.
 3. One scored run. If your harness crashes, you may resume the same session; turns and tokens add up.
 
 **Scoring**

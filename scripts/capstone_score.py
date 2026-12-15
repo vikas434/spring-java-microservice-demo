@@ -37,6 +37,16 @@ ACCEPTANCE_TESTS = 6
 BASELINE_TEST_METHODS = 11                        # 5 existing tests + 6 acceptance tests
 
 
+# Every test file that ships with the repo must stay exactly as it is.
+# You may add new test files, but not change or delete these.
+BASELINE_TEST_FILES = {
+    "e2e-tests/src/test/java/com/demo/ecommerce/e2e/EcommerceMicroservicesE2ETest.java": "7bfcef9fc91cca57de635722a2275f4f2d54f2e75ea3e5b32825ab1d4fa39b30",
+    "e2e-tests/src/test/java/com/demo/ecommerce/e2e/capstone/CouponCheckoutAcceptanceTest.java": "fe7d92748d30b2e034cc0adf0474d81146760c0096f319f8f0ac190f2084eed8",
+    "inventory-service/src/test/java/com/demo/ecommerce/inventory/InMemoryInventoryRepositoryTest.java": "4639a4f56d30a0b361a346cd685d259d7541d8ad32bdc59e63f8b22a4f77af0d",
+    "product-service/src/test/java/com/demo/ecommerce/product/ProductControllerTest.java": "9e84f344dd1bb016903ef9285f311c4367698ded80431125fc8960fdaa210be4",
+}
+
+
 def sha256_normalized(path):
     data = open(path, "rb").read().replace(b"\r\n", b"\n")
     return hashlib.sha256(data).hexdigest()
@@ -54,6 +64,12 @@ def check_rules():
         problems.append(f"{ACCEPTANCE} is missing")
     elif sha256_normalized(path) != ACCEPTANCE_SHA256:
         problems.append(f"{ACCEPTANCE} was changed (put it back: git checkout -- {ACCEPTANCE})")
+    for rel, digest in BASELINE_TEST_FILES.items():
+        full = os.path.join(ROOT, rel)
+        if not os.path.exists(full):
+            problems.append(f"{rel} was deleted (put it back: git checkout -- {rel})")
+        elif rel != ACCEPTANCE and sha256_normalized(full) != digest:
+            problems.append(f"{rel} was changed (put it back: git checkout -- {rel})")
     methods, disabled = 0, []
     for src in test_sources():
         text = open(src, encoding="utf-8", errors="ignore").read()
