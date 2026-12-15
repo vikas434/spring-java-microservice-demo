@@ -10,6 +10,8 @@ An end-to-end **E-Commerce Microservices Reference Architecture** built with **J
 
 Most microservice demos require gigabytes of Docker containers (MySQL, MongoDB, Redis, Kafka, Keycloak, Eureka) before you can trace a single request. This repository takes a different approach: **every microservice runs as its own standalone Spring Boot process with its own isolated, thread-safe in-memory `ConcurrentHashMap` data store**, communicating strictly over HTTP REST APIs through a unified **API Gateway** and **Order Checkout Saga Orchestrator**.
 
+> **Capstone:** the course capstone brief (coupon codes at checkout) and its verifier are in [CAPSTONE.md](CAPSTONE.md).
+
 ---
 
 ## Table of Contents

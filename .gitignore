@@ -30,3 +30,6 @@ replay_pid*
 # macOS / OS
 .DS_Store
 Thumbs.db
+
+# Capstone scorecard output
+capstone-scorecard.json

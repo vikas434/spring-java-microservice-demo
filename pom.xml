@@ -22,6 +22,9 @@
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Capstone acceptance tests (tag "capstone") are skipped by default, so `mvn test` and CI stay green.
+             `mvn -Pcapstone test` runs them too. See CAPSTONE.md. -->
+        <capstone.excludedGroups>capstone</capstone.excludedGroups>
     </properties>
 
     <modules>
@@ -50,4 +53,15 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <profile>
+            <!-- The capstone verifier: `mvn -B -Pcapstone test` runs every test, including the acceptance tests.
+                 The value below is a tag no test uses, so nothing is excluded. -->
+            <id>capstone</id>
+            <properties>
+                <capstone.excludedGroups>exclude-nothing</capstone.excludedGroups>
+            </properties>
+        </profile>
+    </profiles>
 </project>
